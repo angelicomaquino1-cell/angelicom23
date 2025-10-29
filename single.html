@@ -1,0 +1,358 @@
+<!--
+Trading Study & Journal - single-file website
+Save this file as: trading-journal.html
+Open in VS Code and open with Live Server or open the file in a browser.
+Features:
+ - Trading journal (saved to localStorage)
+ - Daily learning checklist
+ - Dark / Light mode
+ - TradingView embed (adjust symbol inside iframe src)
+ - Weekly progress tracker
+ - Export / Import JSON for backup
+ - Simple, responsive layout, ready-to-use
+
+Notes on customization:
+ - To change TradingView symbol, edit data-symbol attribute on the iframe container.
+ - localStorage keys used: 'tj_journals', 'tj_checklist', 'tj_theme', 'tj_progress'
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trading Study & Journal</title>
+  <style>
+    :root{
+      --bg:#0f1724; /* dark */
+      --card:#0b1220;
+      --text:#e6eef8;
+      --muted:#9fb0c8;
+      --accent:#00c2a8;
+      --danger:#ff6b6b;
+    }
+    [data-theme='light']{
+      --bg:#f5f7fb;
+      --card:#ffffff;
+      --text:#0b1b2b;
+      --muted:#556877;
+      --accent:#0066cc;
+      --danger:#c0392b;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial; margin:0; background:var(--bg); color:var(--text);}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .grid{display:grid;gap:14px}
+    .cols-3{grid-template-columns:1fr 360px 260px}
+    .cols-2{grid-template-columns:1fr 380px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,textarea,select,button{font-family:inherit}
+    input[type='text'],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text)}
+    textarea{min-height:100px;resize:vertical}
+    button{padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:white;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .small{font-size:13px}
+    .list{display:flex;flex-direction:column;gap:8px}
+    .journal-item{padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);}
+    .meta{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .pill{padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.03);font-size:12px}
+    .actions{display:flex;gap:8px}
+    .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);padding:6px 10px;border-radius:8px}
+    .checklist{display:flex;flex-direction:column;gap:6px}
+    .progress-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+    .day{padding:10px;border-radius:8px;text-align:center}
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+    @media(max-width:980px){.cols-3{grid-template-columns:1fr;}.cols-2{grid-template-columns:1fr;}.top-actions{margin-top:10px}}
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="container">
+    <header>
+      <div>
+        <h1>Trading Study & Journal</h1>
+        <div class="muted">Daily practice, journaling, and progress tracking</div>
+      </div>
+      <div class="top-actions">
+        <button id="toggleTheme" class="ghost small">Toggle Theme</button>
+        <button id="exportBtn" class="ghost small">Export JSON</button>
+        <button id="importBtn" class="ghost small">Import JSON</button>
+      </div>
+    </header>
+
+    <main class="grid cols-3">
+      <!-- Main column: Journal + checklist -->
+      <section>
+        <div class="card">
+          <h3 style="margin-top:0">Add Journal Entry</h3>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div style="flex:1;min-width:160px">
+              <label for="entryDate">Date</label>
+              <input type="date" id="entryDate" />
+            </div>
+            <div style="flex:2;min-width:220px">
+              <label for="symbol">Symbol / Market</label>
+              <input id="symbol" type="text" placeholder="e.g. BTC/USDT or EURUSD" />
+            </div>
+            <div style="width:110px">
+              <label for="result">P/L</label>
+              <input id="result" type="text" placeholder="+1.2% or -$15" />
+            </div>
+          </div>
+
+          <label for="notes">Notes (setup, reason, emotions)</label>
+          <textarea id="notes" placeholder="Why did you enter? What went wrong/right?"></textarea>
+
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+            <button id="saveEntry">Save Entry</button>
+            <button id="clearForm" class="ghost">Clear</button>
+            <div class="muted" style="margin-left:auto">Entries saved locally in your browser.</div>
+          </div>
+        </div>
+
+        <div style="height:14px"></div>
+
+        <div class="card">
+          <h3 style="margin-top:0">Your Journal</h3>
+          <div id="journalList" class="list" style="max-height:380px;overflow:auto;padding-top:6px"></div>
+        </div>
+      </section>
+
+      <!-- Middle column: Widgets -->
+      <aside>
+        <div class="card" style="margin-bottom:12px">
+          <h3 style="margin-top:0">Daily Learning Checklist</h3>
+          <div class="checklist" id="checklist">
+            <!-- items injected by JS -->
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="resetChecklist" class="ghost">Reset</button>
+            <button id="saveChecklist" class="ghost">Save</button>
+            <div class="muted" style="margin-left:auto">Tip: mark one or two focused topics per day.</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:12px">
+          <h3 style="margin-top:0">TradingView Snapshot</h3>
+          <!-- Replace symbol here if desired -->
+          <div style="height:260px;display:flex;align-items:center;justify-content:center">
+            <iframe src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview_12345&symbol=BINANCE%3ABTCUSDT&interval=60&hidesidetoolbar=1&symboledit=1&saveimage=1&toolbarbg=F1F3F6&studies=%5B%5D&theme=dark" width="100%" height="250" frameborder="0"></iframe>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0">Weekly Progress</h3>
+          <div class="muted small">Mark days you studied or traded this week</div>
+          <div class="progress-grid" id="progressGrid" style="margin-top:10px"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="markToday">Mark Today</button>
+            <button id="clearProgress" class="ghost">Clear Week</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right column: Quick tools -->
+      <aside>
+        <div class="card" style="margin-bottom:12px">
+          <h3 style="margin-top:0">Quick Tools</h3>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button id="newTradeSample" class="ghost">Insert Example Trade</button>
+            <button id="clearAll" class="ghost">Clear All Data</button>
+            <button id="openHow" class="ghost">How to use</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0">Stats</h3>
+          <div class="muted small">Quick summary from saved entries</div>
+          <div style="margin-top:10px" id="statsArea">
+            <div class="small muted">No data yet.</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      Made for daily trading practice — saves locally. Open this file in VS Code and run Live Server for auto-reload.
+    </footer>
+  </div>
+
+  <script>
+    // --- Utilities ---
+    const ls = {
+      get(k, fallback){try{return JSON.parse(localStorage.getItem(k))||fallback}catch(e){return fallback}},
+      set(k,v){localStorage.setItem(k,JSON.stringify(v))}
+    }
+
+    // Keys
+    const K = {J:'tj_journals', C:'tj_checklist', T:'tj_theme', P:'tj_progress'}
+
+    // DOM
+    const entryDate = document.getElementById('entryDate');
+    const symbol = document.getElementById('symbol');
+    const result = document.getElementById('result');
+    const notes = document.getElementById('notes');
+    const saveEntry = document.getElementById('saveEntry');
+    const clearForm = document.getElementById('clearForm');
+    const journalList = document.getElementById('journalList');
+
+    const checklistEl = document.getElementById('checklist');
+    const saveChecklist = document.getElementById('saveChecklist');
+    const resetChecklist = document.getElementById('resetChecklist');
+
+    const progressGrid = document.getElementById('progressGrid');
+    const markToday = document.getElementById('markToday');
+    const clearProgress = document.getElementById('clearProgress');
+
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const toggleTheme = document.getElementById('toggleTheme');
+    const newTradeSample = document.getElementById('newTradeSample');
+    const clearAll = document.getElementById('clearAll');
+    const openHow = document.getElementById('openHow');
+    const statsArea = document.getElementById('statsArea');
+
+    // Default checklist items
+    const defaultChecklist = [
+      'Market review (30m)',
+      'Mark key levels',
+      'Watchlist updates',
+      'Paper trade / demo',
+      'Read 1 lesson (video/article)',
+      'Journal trades & emotions',
+      'Backtest 1 setup'
+    ];
+
+    // --- Initialization ---
+    function init(){
+      // set today date
+      const d = new Date();
+      entryDate.value = d.toISOString().slice(0,10);
+
+      // load theme
+      const theme = ls.get(K.T, 'dark');
+      document.body.setAttribute('data-theme', theme);
+
+      // load checklist
+      let ch = ls.get(K.C, null);
+      if(!ch){ ch = defaultChecklist.map(t=>({t,done:false})); ls.set(K.C,ch) }
+      renderChecklist(ch);
+
+      // load journals
+      renderJournal();
+
+      // load progress
+      let p = ls.get(K.P, []); renderProgress(p);
+
+      renderStats();
+    }
+
+    // --- Journal functions ---
+    function getJournals(){ return ls.get(K.J, []) }
+    function saveJournals(arr){ ls.set(K.J,arr); renderJournal(); renderStats(); }
+
+    saveEntry.addEventListener('click',()=>{
+      const j = getJournals();
+      const item = {id:Date.now(),date:entryDate.value||new Date().toISOString().slice(0,10),symbol:symbol.value,result:result.value,notes:notes.value}
+      j.unshift(item);
+      saveJournals(j);
+      // clear notes only
+      notes.value=''; symbol.value=''; result.value='';
+    });
+
+    clearForm.addEventListener('click',()=>{ notes.value=''; symbol.value=''; result.value=''; entryDate.value=new Date().toISOString().slice(0,10) });
+
+    function renderJournal(){
+      const j = getJournals();
+      journalList.innerHTML = '';
+      if(!j.length){ journalList.innerHTML = '<div class="muted small">No entries yet — start journaling your trades and thoughts.</div>'; return }
+      j.forEach(it=>{
+        const div = document.createElement('div'); div.className='journal-item';
+        div.innerHTML = `
+          <div class="meta"><div><strong>${it.symbol||'—'}</strong> <span class="muted">${it.date}</span></div>
+          <div class="actions"><span class="pill">${it.result||'—'}</span>
+          <button class="ghost small" data-id="${it.id}" onclick="editEntry(${it.id})">Edit</button>
+          <button class="ghost small" data-id="${it.id}" onclick="deleteEntry(${it.id})">Delete</button></div></div>
+          <div style="margin-top:6px" class="small muted">${escapeHtml(it.notes||'')}</div>
+        `;
+        journalList.appendChild(div);
+      })
+    }
+
+    window.deleteEntry = function(id){ if(!confirm('Delete this entry?')) return; const j = getJournals().filter(x=>x.id!==id); saveJournals(j) }
+    window.editEntry = function(id){ const j = getJournals(); const it = j.find(x=>x.id===id); if(!it) return; entryDate.value = it.date; symbol.value = it.symbol; result.value = it.result; notes.value = it.notes; // remove old
+      const next = j.filter(x=>x.id!==id); saveJournals(next);
+    }
+
+    // --- Checklist ---
+    function renderChecklist(arr){ checklistEl.innerHTML=''; arr.forEach((c,idx)=>{
+      const id = 'c_'+idx;
+      const row = document.createElement('div'); row.style.display='flex'; row.style.alignItems='center'; row.style.gap='8px';
+      row.innerHTML = `<input type='checkbox' id='${id}' ${c.done? 'checked':''}><label for='${id}' class='small'>${c.t}</label>`;
+      checklistEl.appendChild(row);
+      row.querySelector('input').addEventListener('change',()=>{
+        arr[idx].done = row.querySelector('input').checked; ls.set(K.C,arr); renderChecklist(arr);
+      })
+    })
+    }
+
+    saveChecklist.addEventListener('click',()=>{ const items = Array.from(checklistEl.querySelectorAll('label')).map((lab,i)=>({t:lab.textContent,done:document.getElementById('c_'+i).checked})); ls.set(K.C,items); alert('Checklist saved') })
+    resetChecklist.addEventListener('click',()=>{ if(!confirm('Reset checklist to defaults?')) return; const arr = defaultChecklist.map(t=>({t,done:false})); ls.set(K.C,arr); renderChecklist(arr) })
+
+    // --- Progress grid ---
+    function renderProgress(arr){ progressGrid.innerHTML=''; const today = new Date(); // show week starting monday
+      const monday = new Date(today); const day = monday.getDay(); const diff = (day+6)%7; monday.setDate(today.getDate()-diff);
+      for(let i=0;i<7;i++){ const d = new Date(monday); d.setDate(monday.getDate()+i); const key = d.toISOString().slice(0,10); const done = arr.includes(key);
+        const el = document.createElement('div'); el.className='day card'; el.style.background=done? 'linear-gradient(180deg, rgba(0,194,168,0.12), transparent)': 'transparent'; el.innerHTML = `<div style="font-weight:600">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}</div><div class='muted small'>${key}</div>`;
+        el.addEventListener('click',()=>{ toggleDay(key) });
+        progressGrid.appendChild(el);
+      }
+    }
+
+    function toggleDay(key){ let p = ls.get(K.P,[]); if(p.includes(key)) p = p.filter(x=>x!==key); else p.push(key); ls.set(K.P,p); renderProgress(p) }
+    markToday.addEventListener('click',()=>{ const key = new Date().toISOString().slice(0,10); let p = ls.get(K.P,[]); if(!p.includes(key)) p.push(key); ls.set(K.P,p); renderProgress(p) })
+    clearProgress.addEventListener('click',()=>{ if(!confirm('Clear this week progress?')) return; ls.set(K.P,[]); renderProgress([]) })
+
+    // --- Export / Import ---
+    exportBtn.addEventListener('click',()=>{
+      const data = {journals: getJournals(), checklist: ls.get(K.C,[]), progress: ls.get(K.P,[]) };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='trading-journal-backup.json'; a.click(); URL.revokeObjectURL(url);
+    })
+
+    importBtn.addEventListener('click',()=>{
+      const inp = document.createElement('input'); inp.type='file'; inp.accept='application/json'; inp.onchange = e=>{
+        const f = e.target.files[0]; if(!f) return; const r = new FileReader(); r.onload = ev=>{
+          try{ const obj = JSON.parse(ev.target.result); if(obj.journals) ls.set(K.J,obj.journals); if(obj.checklist) ls.set(K.C,obj.checklist); if(obj.progress) ls.set(K.P,obj.progress); init(); alert('Import complete') }catch(err){alert('Invalid JSON')}
+        }; r.readAsText(f);
+      }; inp.click();
+    })
+
+    // --- Theme ---
+    toggleTheme.addEventListener('click',()=>{ const cur = document.body.getAttribute('data-theme'); const next = cur==='dark'?'light':'dark'; document.body.setAttribute('data-theme',next); ls.set(K.T,next) })
+
+    // --- Quick actions ---
+    newTradeSample.addEventListener('click',()=>{
+      const j = getJournals(); j.unshift({id:Date.now(),date:new Date().toISOString().slice(0,10),symbol:'BTC/USDT',result:'+0.9%',notes:'Sample trade: breakout of range, followed plan.'}); saveJournals(j);
+    })
+    clearAll.addEventListener('click',()=>{ if(!confirm('Clear ALL saved data? This cannot be undone.')) return; localStorage.removeItem(K.J); localStorage.removeItem(K.C); localStorage.removeItem(K.P); init(); })
+    openHow.addEventListener('click',()=>{ alert('How to use:\n1) Each day: do market review, mark checklist items, and record any trades.\n2) Use Weekly Progress to mark study days.\n3) Export JSON before wiping data.\n4) Use Live Server in VS Code for auto-reload while editing this page.') })
+
+    // --- Stats ---
+    function renderStats(){ const j = getJournals(); if(!j.length){ statsArea.innerHTML = '<div class="small muted">No data yet.</div>'; return }
+      const wins = j.filter(x=>x.result && (String(x.result).includes('+')|| String(x.result).includes('%') && parseFloat(x.result)>0)).length;
+      const losses = j.length - wins;
+      statsArea.innerHTML = `<div><strong>Total entries:</strong> ${j.length}</div><div style="margin-top:6px"><strong>Wins:</strong> ${wins} &nbsp; <strong>Losses:</strong> ${losses}</div>`;
+    }
+
+    // --- Helpers ---
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+    // Initialize on load
+    init();
+  </script>
+</body>
+</html>
